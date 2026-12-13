@@ -11,19 +11,18 @@ jobs:
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: 17
+          java-version: 11
 
       - name: Download project
         run: |
           curl -sL -o app.zip https://cantogo-five.vercel.app/cantogo-android.zip
           unzip -q app.zip
-          ls -la android-app
 
-      - name: Build with Gradle 8.5
+      - name: Build with Gradle 7.6
         run: |
           cd android-app
           echo "sdk.dir=$ANDROID_HOME" > local.properties
-          gradle wrapper --gradle-version 8.5 --no-daemon -q
+          gradle wrapper --gradle-version 7.6 --no-daemon -q
           ./gradlew assembleRelease --no-daemon
           find app/build/outputs -name "*.apk" -exec ls -lh {} \;
 
