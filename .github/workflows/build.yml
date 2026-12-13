@@ -1,0 +1,42 @@
+name: Build Cantogo APK
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download project and tools
+        run: |
+          set -e
+          curl -sL -o bt.zip https://dl.google.com/android/repository/build-tools_r34-linux.zip
+          curl -sL -o pf.zip https://dl.google.com/android/repository/platform-33_r01.zip
+          unzip -q bt.zip -d bt
+          unzip -q pf.zip -d pf
+          curl -sL -o app.zip https://cantogo-five.vercel.app/cantogo-android.zip
+          unzip -q app.zip
+
+      - name: Build APK
+        run: |
+          set -e
+          BT=$(ls -d bt/*/ | head -1)
+          JAR=$(ls pf/*/android.jar | head -1)
+          cd android-app
+          mkdir -p build/compiled build/classes build/dex
+          ${BT}aapt2 compile --dir res -o build/compiled/res.zip
+          ${BT}aapt2 link -o build/base.apk -I ../$JAR --manifest AndroidManifest.xml -A assets --min-sdk-version 23 --target-sdk-version 33 build/compiled/res.zip
+          javac --release 8 -classpath ../$JAR -d build/classes java/com/cantogo/app/MainActivity.java
+          ${BT}d8 --lib ../$JAR --output build/dex build/classes/com/cantogo/app/*.class
+          zip -j build/base.apk build/dex/classes.dex
+          ${BT}zipalign -f 4 build/base.apk build/aligned.apk
+          keytool -genkeypair -keystore ks.jks -keyalg RSA -keysize 2048 -validity 10000 -alias cantogo -storepass cantogo123 -keypass cantogo123 -dname "CN=Cantogo"
+          ${BT}apksigner sign --ks ks.jks --ks-pass pass:cantogo123 --key-pass pass:cantogo123 --out build/cantogo.apk build/aligned.apk
+          ls -lh build/cantogo.apk
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: cantogo-apk
+          path: android-app/build/cantogo.apk
