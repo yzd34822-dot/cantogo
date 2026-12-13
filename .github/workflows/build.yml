@@ -17,23 +17,32 @@ jobs:
           unzip -q pf.zip -d pf
           curl -sL -o app.zip https://cantogo-five.vercel.app/cantogo-android.zip
           unzip -q app.zip
+          echo "=== tools ==="
+          find bt -name aapt2 | head -2
+          find pf -name android.jar | head -2
 
       - name: Build APK
         run: |
           set -e
-          BT=$(ls -d bt/*/ | head -1)
-          JAR=$(ls pf/*/android.jar | head -1)
+          AAPT2=$(find bt -name aapt2 | head -1)
+          D8=$(find bt -name d8 | head -1)
+          ZIPALIGN=$(find bt -name zipalign | head -1)
+          APKSIGNER=$(find bt -name apksigner | head -1)
+          JAR=$(find pf -name android.jar | head -1)
+          echo "AAPT2=$AAPT2"
+          echo "JAR=$JAR"
           cd android-app
           mkdir -p build/compiled build/classes build/dex
-          ${BT}aapt2 compile --dir res -o build/compiled/res.zip
-          ${BT}aapt2 link -o build/base.apk -I ../$JAR --manifest AndroidManifest.xml -A assets --min-sdk-version 23 --target-sdk-version 33 build/compiled/res.zip
-          javac --release 8 -classpath ../$JAR -d build/classes java/com/cantogo/app/MainActivity.java
-          ${BT}d8 --lib ../$JAR --output build/dex build/classes/com/cantogo/app/*.class
-          zip -j build/base.apk build/dex/classes.dex
-          ${BT}zipalign -f 4 build/base.apk build/aligned.apk
-          keytool -genkeypair -keystore ks.jks -keyalg RSA -keysize 2048 -validity 10000 -alias cantogo -storepass cantogo123 -keypass cantogo123 -dname "CN=Cantogo"
-          ${BT}apksigner sign --ks ks.jks --ks-pass pass:cantogo123 --key-pass pass:cantogo123 --out build/cantogo.apk build/aligned.apk
-          ls -lh build/cantogo.apk
+          WORK=$(pwd)
+          "$AAPT2" compile --dir res -o "$WORK/build/compiled/res.zip"
+          "$AAPT2" link -o "$WORK/build/base.apk" -I "/home/runner/work/cantogo/cantogo/$JAR" --manifest AndroidManifest.xml -A assets --min-sdk-version 23 --target-sdk-version 33 "$WORK/build/compiled/res.zip"
+          javac --release 8 -classpath "/home/runner/work/cantogo/cantogo/$JAR" -d build/classes java/com/cantogo/app/MainActivity.java
+          "$D8" --lib "/home/runner/work/cantogo/cantogo/$JAR" --output build/dex build/classes/com/cantogo/app/*.class
+          (cd build && zip -j base.apk dex/classes.dex)
+          "$ZIPALIGN" -f 4 "$WORK/build/base.apk" "$WORK/build/aligned.apk"
+          keytool -genkeypair -keystore "$WORK/ks.jks" -keyalg RSA -keysize 2048 -validity 10000 -alias cantogo -storepass cantogo123 -keypass cantogo123 -dname "CN=Cantogo"
+          "$APKSIGNER" sign --ks "$WORK/ks.jks" --ks-pass pass:cantogo123 --key-pass pass:cantogo123 --out "$WORK/build/cantogo.apk" "$WORK/build/aligned.apk"
+          ls -lh "$WORK/build/cantogo.apk"
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
