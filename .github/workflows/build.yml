@@ -8,37 +8,26 @@ jobs:
   build:
     runs-on: ubuntu-latest
     steps:
-      - name: Build APK
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Download project
         run: |
-          set -e
-          curl -sL -o bt.zip https://dl.google.com/android/repository/build-tools_r34-linux.zip
-          curl -sL -o pf.zip https://dl.google.com/android/repository/platform-33_r01.zip
-          unzip -q bt.zip -d bt
-          unzip -q pf.zip -d pf
           curl -sL -o app.zip https://cantogo-five.vercel.app/cantogo-android.zip
           unzip -q app.zip
-          REPO=$(pwd)
-          AAPT2=$(find bt -name aapt2 | head -1); AAPT2="$REPO/$AAPT2"
-          D8=$(find bt -name d8 | head -1); D8="$REPO/$D8"
-          ZIPALIGN=$(find bt -name zipalign | head -1); ZIPALIGN="$REPO/$ZIPALIGN"
-          APKSIGNER=$(find bt -name apksigner | head -1); APKSIGNER="$REPO/$APKSIGNER"
-          JAR=$(find pf -name android.jar | head -1); JAR="$REPO/$JAR"
-          echo "AAPT2=$AAPT2"; echo "JAR=$JAR"
-          cd "$REPO/android-app"
-          WORK=$(pwd)
-          mkdir -p build/compiled build/classes build/dex
-          "$AAPT2" compile --dir res -o "$WORK/build/compiled/res.zip"
-          "$AAPT2" link -o "$WORK/build/base.apk" -I "$JAR" --manifest AndroidManifest.xml -A assets --min-sdk-version 23 --target-sdk-version 33 "$WORK/build/compiled/res.zip"
-          javac --release 8 -classpath "$JAR" -d build/classes java/com/cantogo/app/MainActivity.java
-          "$D8" --lib "$JAR" --output build/dex build/classes/com/cantogo/app/*.class
-          (cd build && zip -j base.apk dex/classes.dex)
-          "$ZIPALIGN" -f 4 "$WORK/build/base.apk" "$WORK/build/aligned.apk"
-          keytool -genkeypair -keystore "$WORK/ks.jks" -keyalg RSA -keysize 2048 -validity 10000 -alias cantogo -storepass cantogo123 -keypass cantogo123 -dname "CN=Cantogo"
-          "$APKSIGNER" sign --ks "$WORK/ks.jks" --ks-pass pass:cantogo123 --key-pass pass:cantogo123 --out "$WORK/build/cantogo.apk" "$WORK/build/aligned.apk"
-          ls -lh "$WORK/build/cantogo.apk"
+          ls -la android-app
+
+      - name: Build with Gradle
+        run: |
+          cd android-app
+          echo "sdk.dir=$ANDROID_HOME" > local.properties
+          gradle assembleRelease --no-daemon
+          ls -la app/build/outputs/apk/release/ || ls -la app/build/outputs/apk/debug/
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
           name: cantogo-apk
-          path: android-app/build/cantogo.apk
+          path: android-app/app/build/outputs/apk/**/*.apk
