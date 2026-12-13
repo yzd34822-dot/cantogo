@@ -19,12 +19,13 @@ jobs:
           unzip -q app.zip
           ls -la android-app
 
-      - name: Build with Gradle
+      - name: Build with Gradle 8.5
         run: |
           cd android-app
           echo "sdk.dir=$ANDROID_HOME" > local.properties
-          gradle assembleRelease --no-daemon
-          ls -la app/build/outputs/apk/release/ || ls -la app/build/outputs/apk/debug/
+          gradle wrapper --gradle-version 8.5 --no-daemon -q
+          ./gradlew assembleRelease --no-daemon
+          find app/build/outputs -name "*.apk" -exec ls -lh {} \;
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
