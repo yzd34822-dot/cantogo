@@ -8,40 +8,37 @@ jobs:
   build:
     runs-on: ubuntu-latest
     steps:
-      - name: Download project and tools
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install build tools
+        run: |
+          sdkmanager "build-tools;34.0.0" "platforms;android-33" > /dev/null 2>&1 || true
+          ls $ANDROID_HOME/build-tools/ && ls $ANDROID_HOME/platforms/
+
+      - name: Download project
         run: |
           set -e
-          curl -sL -o bt.zip https://dl.google.com/android/repository/build-tools_r34-linux.zip
-          curl -sL -o pf.zip https://dl.google.com/android/repository/platform-33_r01.zip
-          unzip -q bt.zip -d bt
-          unzip -q pf.zip -d pf
           curl -sL -o app.zip https://cantogo-five.vercel.app/cantogo-android.zip
           unzip -q app.zip
-          echo "=== tools ==="
-          find bt -name aapt2 | head -2
-          find pf -name android.jar | head -2
 
       - name: Build APK
         run: |
           set -e
-          AAPT2=$(find bt -name aapt2 | head -1)
-          D8=$(find bt -name d8 | head -1)
-          ZIPALIGN=$(find bt -name zipalign | head -1)
-          APKSIGNER=$(find bt -name apksigner | head -1)
-          JAR=$(find pf -name android.jar | head -1)
-          echo "AAPT2=$AAPT2"
-          echo "JAR=$JAR"
+          BT=$ANDROID_HOME/build-tools/34.0.0
+          JAR=$ANDROID_HOME/platforms/android-33/android.jar
+          ls "$BT/aapt2" "$BT/d8" "$BT/zipalign" "$BT/apksigner" "$JAR"
           cd android-app
-          mkdir -p build/compiled build/classes build/dex
           WORK=$(pwd)
-          "$AAPT2" compile --dir res -o "$WORK/build/compiled/res.zip"
-          "$AAPT2" link -o "$WORK/build/base.apk" -I "/home/runner/work/cantogo/cantogo/$JAR" --manifest AndroidManifest.xml -A assets --min-sdk-version 23 --target-sdk-version 33 "$WORK/build/compiled/res.zip"
-          javac --release 8 -classpath "/home/runner/work/cantogo/cantogo/$JAR" -d build/classes java/com/cantogo/app/MainActivity.java
-          "$D8" --lib "/home/runner/work/cantogo/cantogo/$JAR" --output build/dex build/classes/com/cantogo/app/*.class
+          mkdir -p build/compiled build/classes build/dex
+          "$BT/aapt2" compile --dir res -o "$WORK/build/compiled/res.zip"
+          "$BT/aapt2" link -o "$WORK/build/base.apk" -I "$JAR" --manifest AndroidManifest.xml -A assets --min-sdk-version 23 --target-sdk-version 33 "$WORK/build/compiled/res.zip"
+          javac --release 8 -classpath "$JAR" -d build/classes java/com/cantogo/app/MainActivity.java
+          "$BT/d8" --lib "$JAR" --output build/dex build/classes/com/cantogo/app/*.class
           (cd build && zip -j base.apk dex/classes.dex)
-          "$ZIPALIGN" -f 4 "$WORK/build/base.apk" "$WORK/build/aligned.apk"
+          "$BT/zipalign" -f 4 "$WORK/build/base.apk" "$WORK/build/aligned.apk"
           keytool -genkeypair -keystore "$WORK/ks.jks" -keyalg RSA -keysize 2048 -validity 10000 -alias cantogo -storepass cantogo123 -keypass cantogo123 -dname "CN=Cantogo"
-          "$APKSIGNER" sign --ks "$WORK/ks.jks" --ks-pass pass:cantogo123 --key-pass pass:cantogo123 --out "$WORK/build/cantogo.apk" "$WORK/build/aligned.apk"
+          "$BT/apksigner" sign --ks "$WORK/ks.jks" --ks-pass pass:cantogo123 --key-pass pass:cantogo123 --out "$WORK/build/cantogo.apk" "$WORK/build/aligned.apk"
           ls -lh "$WORK/build/cantogo.apk"
 
       - name: Upload APK
