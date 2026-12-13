@@ -13,17 +13,24 @@ jobs:
           distribution: temurin
           java-version: 17
 
+      - name: Install Gradle 7.6
+        run: |
+          curl -sL -o gradle.zip https://services.gradle.org/distributions/gradle-7.6-bin.zip
+          unzip -q gradle.zip -d /opt
+          echo "/opt/gradle-7.6/bin" >> $GITHUB_PATH
+
       - name: Download project
         run: |
           curl -sL -o app.zip https://cantogo-five.vercel.app/cantogo-android.zip
           unzip -q app.zip
 
-      - name: Build with Gradle 7.6
+      - name: Build APK
         run: |
+          export PATH=/opt/gradle-7.6/bin:$PATH
+          gradle --version
           cd android-app
           echo "sdk.dir=$ANDROID_HOME" > local.properties
-          gradle wrapper --gradle-version 7.6 --no-daemon -q
-          ./gradlew assembleRelease --no-daemon
+          gradle assembleRelease --no-daemon
           find app/build/outputs -name "*.apk" -exec ls -lh {} \;
 
       - name: Upload APK
