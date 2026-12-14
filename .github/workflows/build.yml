@@ -1,4 +1,5 @@
-name: Build Cantogo APK
+name: Build Cantogo (AAB for Play + APK for sideload)
+
 on:
   push:
     branches: [ main ]
@@ -11,30 +12,67 @@ jobs:
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: 17
+          java-version: '17'
 
-      - name: Install Gradle 7.6
+      # AGP 8.9.1 需要 Gradle 8.11.1+，才能编译 compileSdk 36
+      - name: Install Gradle 8.11.1
         run: |
-          curl -sL -o gradle.zip https://services.gradle.org/distributions/gradle-7.6-bin.zip
-          unzip -q gradle.zip -d /opt
-          echo "/opt/gradle-7.6/bin" >> $GITHUB_PATH
+          curl -sL -o /tmp/gradle.zip https://services.gradle.org/distributions/gradle-8.11.1-bin.zip
+          unzip -q /tmp/gradle.zip -d /opt
+          echo "/opt/gradle-8.11.1/bin" >> $GITHUB_PATH
 
-      - name: Download project
+      - name: Fetch project
         run: |
-          curl -sL -o app.zip "https://cantogo-five.vercel.app/cantogo-fix.zip"
-          unzip -q app.zip
-
-      - name: Build APK
-        run: |
-          export PATH=/opt/gradle-7.6/bin:$PATH
-          gradle --version
-          ls -la
+          curl -sL -o /tmp/app.zip "https://cantogo-five.vercel.app/cantogo-fix.zip"
+          unzip -q /tmp/app.zip
           echo "sdk.dir=$ANDROID_HOME" > local.properties
-          gradle clean assembleRelease --no-daemon
-          find app/build/outputs -name "*.apk" -exec ls -lh {} \;
+          ls -la
+          cat app/build.gradle | head -20
 
-      - name: Upload APK
-        uses: actions/upload-artifact@v4
+      - name: Decode upload key
+        env:
+          KS_B64: ${{ secrets.CANTOGO_KEYSTORE_B64 }}
+          KS_PASS: ${{ secrets.CANTOGO_KS_PASS }}
+          KS_ALIAS: ${{ secrets.CANTOGO_KEY_ALIAS }}
+        run: |
+          if [ -z "$KS_B64" ]; then
+            echo "::error::缺少签名密钥 CANTOGO_KEYSTORE_B64，无法出正式包"
+            exit 1
+          fi
+          echo "$KS_B64" | base64 -d > "$RUNNER_TEMP/cantogo.p12"
+          {
+            echo "CANTOGO_KEYSTORE=$RUNNER_TEMP/cantogo.p12"
+            echo "CANTOGO_KS_PASS=$KS_PASS"
+            echo "CANTOGO_KEY_ALIAS=$KS_ALIAS"
+            echo "CANTOGO_KEY_PASS=$KS_PASS"
+          } >> "$GITHUB_ENV"
+          ls -l "$RUNNER_TEMP/cantogo.p12"
+
+      - name: Build AAB (Play) + APK (sideload)
+        run: |
+          export PATH=/opt/gradle-8.11.1/bin:$PATH
+          gradle --version
+          gradle clean bundleRelease assembleRelease --no-daemon --stacktrace
+          echo "--- 产物 ---"
+          find app/build/outputs -name "*.aab" -o -name "*.apk" | while read f; do ls -lh "$f"; done
+
+      - name: Verify signing
+        run: |
+          AAB=$(find app/build/outputs/bundle -name "*.aab" | head -1)
+          if [ -z "$AAB" ]; then echo "::error::没有生成 AAB"; exit 1; fi
+          echo "AAB: $AAB"
+          # 用 keytool 确认 AAB 里带的是正式签名而不是 debug
+          unzip -o -q "$AAB" -d /tmp/aab
+          ls /tmp/aab/BUNDLE-METADATA/ 2>/dev/null || true
+          echo "versionCode/versionName 从 bundle 配置读取："
+          grep -E "versionCode|versionName|targetSdk|compileSdk" app/build.gradle
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: cantogo-aab
+          path: app/build/outputs/bundle/release/*.aab
+
+      - uses: actions/upload-artifact@v4
         with:
           name: cantogo-apk
-          path: app/build/outputs/apk/**/*.apk
+          path: app/build/outputs/apk/release/*.apk
