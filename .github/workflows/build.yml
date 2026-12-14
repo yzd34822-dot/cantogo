@@ -21,7 +21,7 @@ jobs:
 
       - name: Download project
         run: |
-          curl -sL -o app.zip "https://cantogo-five.vercel.app/cantogo-android.zip?v=$(date +%s)"
+          curl -sL -o app.zip "https://cantogo-five.vercel.app/cantogo-android3.zip"
           unzip -q app.zip
 
       - name: Build APK
@@ -30,7 +30,7 @@ jobs:
           gradle --version
           cd android-app
           echo "sdk.dir=$ANDROID_HOME" > local.properties
-          gradle assembleRelease --no-daemon
+          gradle clean assembleRelease --no-daemon
           find app/build/outputs -name "*.apk" -exec ls -lh {} \;
 
       - name: Upload APK
