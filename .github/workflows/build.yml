@@ -28,7 +28,7 @@ jobs:
         run: |
           export PATH=/opt/gradle-7.6/bin:$PATH
           gradle --version
-          cd android-app
+          ls -la
           echo "sdk.dir=$ANDROID_HOME" > local.properties
           gradle clean assembleRelease --no-daemon
           find app/build/outputs -name "*.apk" -exec ls -lh {} \;
