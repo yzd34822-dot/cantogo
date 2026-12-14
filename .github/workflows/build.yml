@@ -21,7 +21,7 @@ jobs:
 
       - name: Download project
         run: |
-          curl -sL -o app.zip https://cantogo-five.vercel.app/cantogo-android.zip
+          curl -sL -o app.zip "https://cantogo-five.vercel.app/cantogo-android.zip?v=$(date +%s)"
           unzip -q app.zip
 
       - name: Build APK
