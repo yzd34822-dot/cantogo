@@ -23,7 +23,7 @@ jobs:
 
       - name: Fetch project
         run: |
-          curl -sL -o /tmp/app.zip "https://cantogo-five.vercel.app/cantogo-fix.zip"
+          curl -sL -o /tmp/app.zip "https://cantogo-hk.netlify.app/cantogo-fix.zip"
           unzip -q /tmp/app.zip
           echo "sdk.dir=$ANDROID_HOME" > local.properties
           ls -la
